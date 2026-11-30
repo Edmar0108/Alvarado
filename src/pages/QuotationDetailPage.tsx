@@ -11,9 +11,9 @@ import {
   MapPin,
   Calendar,
   Clock,
+  Mail,
+  MessageCircle,
 } from 'lucide-react'
-import jsPDF from 'jspdf'
-import autoTable from 'jspdf-autotable'
 import { supabase } from '@/lib/supabase'
 import type {
   QuotationWithClient,
@@ -31,6 +31,8 @@ import {
 import StatusBadge from '@/components/ui/StatusBadge'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import { downloadQuotationPDF, sendByWhatsApp } from '@/lib/pdfGenerator'
+import { sendQuotationEmail } from '@/lib/emailService'
 
 export default function QuotationDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -112,121 +114,52 @@ export default function QuotationDetailPage() {
     }
   }
 
-  // ---------- PDF generation ----------
+  // ---------- PDF & sharing ----------
 
-  const generatePDF = () => {
+  const pdfOptions = () => ({
+    quotation: quotation!,
+    items,
+    charges,
+  })
+
+  const handleDownloadPDF = () => {
     if (!quotation) return
+    downloadQuotationPDF(pdfOptions())
+  }
 
-    const doc = new jsPDF()
+  const [sendingEmail, setSendingEmail] = useState(false)
+  const [emailSuccess, setEmailSuccess] = useState<string | null>(null)
 
-    // Title
-    doc.setFontSize(20)
-    doc.text('Renta de Equipo', 14, 22)
+  const handleSendEmail = async () => {
+    if (!quotation) return
+    const to = quotation.clients?.email
+    if (!to) {
+      setError('El cliente no tiene correo electrónico registrado.')
+      return
+    }
+    setSendingEmail(true)
+    setError(null)
+    setEmailSuccess(null)
 
-    doc.setFontSize(12)
-    doc.text(`Cotización: ${quotation.folio}`, 14, 32)
-    doc.text(`Fecha: ${formatShortDate(quotation.created_at)}`, 14, 39)
-    doc.text(`Estado: ${QUOTATION_STATUS_LABELS[quotation.status] || quotation.status}`, 14, 46)
-
-    // Client info
-    doc.setFontSize(11)
-    doc.text('Cliente:', 14, 58)
-    doc.setFontSize(10)
-    doc.text(quotation.clients?.name || '—', 14, 64)
-    if (quotation.clients?.phone) {
-      doc.text(`Tel: ${quotation.clients.phone}`, 14, 70)
-    }
-    if (quotation.clients?.email) {
-      doc.text(`Email: ${quotation.clients.email}`, 14, 76)
-    }
-
-    // Event info
-    let yPos = 86
-    doc.setFontSize(11)
-    doc.text('Datos del evento:', 14, yPos)
-    doc.setFontSize(10)
-    yPos += 6
-    if (quotation.event_address) {
-      doc.text(`Dirección: ${quotation.event_address}`, 14, yPos)
-      yPos += 6
-    }
-    if (quotation.event_date) {
-      doc.text(`Fecha: ${formatDate(quotation.event_date)}`, 14, yPos)
-      yPos += 6
-    }
-    if (quotation.event_start) {
-      doc.text(`Inicio: ${formatDateTime(quotation.event_start)}`, 14, yPos)
-      yPos += 6
-    }
-    if (quotation.event_end) {
-      doc.text(`Fin: ${formatDateTime(quotation.event_end)}`, 14, yPos)
-      yPos += 6
-    }
-
-    // Items table
-    yPos += 4
-    autoTable(doc, {
-      startY: yPos,
-      head: [['Producto', 'Cantidad', 'Precio Unit.', 'Desc. %', 'Total']],
-      body: items.map((item) => [
-        item.products?.name || '—',
-        item.quantity.toString(),
-        formatCurrency(item.unit_price),
-        `${item.discount_percent}%`,
-        formatCurrency(item.line_total),
-      ]),
-      styles: { fontSize: 9 },
-      headStyles: { fillColor: [59, 130, 246] },
+    const result = await sendQuotationEmail({
+      quotation,
+      items,
+      charges,
+      recipientEmail: to,
     })
 
-    // Get the Y position after the table
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let finalY: number = (doc as any).lastAutoTable?.finalY ?? yPos + 40
+    setSendingEmail(false)
+    if (result.success) {
+      setEmailSuccess(`Cotización enviada a ${to}`)
+      setTimeout(() => setEmailSuccess(null), 5000)
+    } else {
+      setError(`Error al enviar correo: ${result.error}`)
+    }
+  }
 
-    // Charges
-    if (charges.length > 0) {
-      finalY += 10
-      autoTable(doc, {
-        startY: finalY,
-        head: [['Cargo adicional', 'Monto']],
-        body: charges.map((ch) => [ch.description, formatCurrency(ch.amount)]),
-        styles: { fontSize: 9 },
-        headStyles: { fillColor: [107, 114, 128] },
-      })
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      finalY = (doc as any).lastAutoTable?.finalY ?? finalY + 30
-    }
-
-    // Totals
-    finalY += 10
-    doc.setFontSize(10)
-    doc.text(`Subtotal: ${formatCurrency(quotation.subtotal)}`, 130, finalY)
-    finalY += 6
-    if (quotation.discount_amount > 0) {
-      doc.text(`Descuento: -${formatCurrency(quotation.discount_amount)}`, 130, finalY)
-      finalY += 6
-    }
-    if (quotation.charges_total > 0) {
-      doc.text(`Cargos: ${formatCurrency(quotation.charges_total)}`, 130, finalY)
-      finalY += 6
-    }
-    doc.setFontSize(12)
-    doc.setFont('helvetica', 'bold')
-    doc.text(`Total: ${formatCurrency(quotation.total)}`, 130, finalY)
-    doc.setFont('helvetica', 'normal')
-
-    // Validity & notes
-    finalY += 12
-    doc.setFontSize(9)
-    if (quotation.valid_until) {
-      doc.text(`Vigencia: ${formatDate(quotation.valid_until)}`, 14, finalY)
-      finalY += 5
-    }
-    if (quotation.notes) {
-      doc.text(`Notas: ${quotation.notes}`, 14, finalY, { maxWidth: 180 })
-    }
-
-    doc.save(`cotizacion-${quotation.folio}.pdf`)
+  const handleSendWhatsApp = () => {
+    if (!quotation) return
+    sendByWhatsApp(pdfOptions())
   }
 
   // ---------- Render ----------
@@ -287,14 +220,38 @@ export default function QuotationDetailPage() {
         </div>
       )}
 
+      {emailSuccess && (
+        <div className="bg-green-50 border border-green-200 text-green-700 rounded-lg p-4 text-sm flex items-center gap-2">
+          <CheckCircle className="h-4 w-4 flex-shrink-0" />
+          {emailSuccess}
+        </div>
+      )}
+
       {/* Action buttons */}
       <div className="flex flex-wrap gap-2">
         <button
-          onClick={generatePDF}
+          onClick={handleDownloadPDF}
           className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
         >
           <Download className="h-4 w-4" />
           Descargar PDF
+        </button>
+
+        <button
+          onClick={handleSendEmail}
+          disabled={sendingEmail}
+          className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
+        >
+          <Mail className="h-4 w-4" />
+          {sendingEmail ? 'Enviando...' : 'Correo'}
+        </button>
+
+        <button
+          onClick={handleSendWhatsApp}
+          className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 transition-colors"
+        >
+          <MessageCircle className="h-4 w-4" />
+          WhatsApp
         </button>
 
         {canEdit && (

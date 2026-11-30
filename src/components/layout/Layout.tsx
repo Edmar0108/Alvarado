@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation, Outlet } from 'react-router-dom'
 import {
   LayoutDashboard, Package, Users, FileText, CalendarCheck,
-  Calendar, DollarSign, Menu, X, LogOut, ChevronDown
+  Calendar, DollarSign, Menu, X, LogOut, Settings
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -14,6 +14,7 @@ const navigation = [
   { name: 'Reservas', href: '/reservas', icon: CalendarCheck },
   { name: 'Agenda', href: '/agenda', icon: Calendar },
   { name: 'Finanzas', href: '/finanzas', icon: DollarSign, adminOnly: true },
+  { name: 'Mi cuenta', href: '/cuenta', icon: Settings },
 ]
 
 export default function Layout() {
@@ -60,7 +61,7 @@ export default function Layout() {
           <div className="fixed inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
           <div className="fixed inset-y-0 left-0 w-64 bg-white shadow-xl z-50 flex flex-col">
             <div className="flex items-center justify-between h-16 px-4 border-b">
-              <span className="text-lg font-bold text-blue-600">Renta de Equipo</span>
+              <span className="text-lg font-bold text-blue-600">Alvarado Proveedora</span>
               <button onClick={() => setSidebarOpen(false)} className="p-1 rounded-md hover:bg-gray-100">
                 <X className="h-5 w-5" />
               </button>
@@ -74,7 +75,7 @@ export default function Layout() {
       <div className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col">
         <div className="flex flex-col flex-1 bg-white border-r border-gray-200">
           <div className="flex items-center h-16 px-6 border-b">
-            <span className="text-lg font-bold text-blue-600">Renta de Equipo</span>
+            <span className="text-lg font-bold text-blue-600">Alvarado Proveedora</span>
           </div>
           <NavLinks />
           <div className="p-4 border-t">

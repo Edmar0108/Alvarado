@@ -13,6 +13,7 @@ import ReservationsPage from '@/pages/ReservationsPage'
 import ReservationDetailPage from '@/pages/ReservationDetailPage'
 import AgendaPage from '@/pages/AgendaPage'
 import FinancesPage from '@/pages/FinancesPage'
+import SettingsPage from '@/pages/SettingsPage'
 
 function AppRoutes() {
   const { user, loading, isAdmin } = useAuth()
@@ -34,6 +35,7 @@ function AppRoutes() {
         <Route path="/reservas/:id" element={<ReservationDetailPage />} />
         <Route path="/agenda" element={<AgendaPage />} />
         <Route path="/finanzas" element={isAdmin ? <FinancesPage /> : <Navigate to="/" />} />
+        <Route path="/cuenta" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Route>
     </Routes>
